@@ -1,0 +1,12 @@
+# Lint config for the OpenAPI contracts: npx @redocly/cli lint
+extends:
+  - recommended
+apis:
+  user-api:
+    root: contracts/user-api.openapi.yaml
+  meeting-api:
+    root: contracts/meeting-api.openapi.yaml
+  task-api:
+    root: contracts/task-api.openapi.yaml
+rules:
+  info-license: off

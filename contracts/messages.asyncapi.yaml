@@ -1,0 +1,264 @@
+asyncapi: 3.1.0
+info:
+  title: Meeting Recorder messages
+  version: 0.1.0
+  description: |
+    RabbitMQ messages between meeting-api, task-api and the Python worker (Whisper speech-to-text and LLM task extraction).
+
+    **Topology:** producers publish to the topic exchange `meetings` with a routing key; each consumer reads its own
+    durable queue bound to that routing key. Every consumer queue dead-letters rejected messages to the topic
+    exchange `meetings.dlx`, into a queue named `<queue>.dlq` bound with the same routing key.
+
+    | Routing key | Queue | Producer | Consumer |
+    |---|---|---|---|
+    | `meeting.audio.uploaded` | `audio.process` | meeting-api | Python worker |
+    | `meeting.transcript.ready` | `meeting.transcripts` | Python worker | meeting-api |
+    | `meeting.items.extracted` | `task.items` | Python worker | task-api |
+
+    **Format:** UTF-8 JSON bodies with the AMQP content type `application/json`. Consumers infer the payload type
+    from the queue; they must not depend on framework type headers such as Spring's `__TypeId__`, because the
+    Python worker doesn't send them. Consumers acknowledge only after processing and must tolerate redelivery.
+defaultContentType: application/json
+servers:
+  rabbitmq:
+    host: localhost:5672
+    protocol: amqp
+    protocolVersion: 0.9.1
+    description: RabbitMQ from `docker/docker-compose.yml`.
+channels:
+  audioFileUploaded:
+    address: meeting.audio.uploaded
+    title: Audio file uploaded (routing key)
+    description: Published to exchange `meetings` after meeting-api has stored an uploaded audio file.
+    messages:
+      audioFileUploaded:
+        $ref: '#/components/messages/AudioFileUploaded'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: meetings
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+  audioProcessQueue:
+    address: audio.process
+    title: audio.process (queue)
+    description: Bound to exchange `meetings` with routing key `meeting.audio.uploaded`. Dead-letter queue `audio.process.dlq`.
+    messages:
+      audioFileUploaded:
+        $ref: '#/components/messages/AudioFileUploaded'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: audio.process
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+  transcriptReady:
+    address: meeting.transcript.ready
+    title: Transcript ready (routing key)
+    description: Published to exchange `meetings` by the Python worker when a meeting's transcript is done.
+    messages:
+      transcriptReady:
+        $ref: '#/components/messages/TranscriptReady'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: meetings
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+  meetingTranscriptsQueue:
+    address: meeting.transcripts
+    title: meeting.transcripts (queue)
+    description: Bound to exchange `meetings` with routing key `meeting.transcript.ready`. Dead-letter queue `meeting.transcripts.dlq`.
+    messages:
+      transcriptReady:
+        $ref: '#/components/messages/TranscriptReady'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: meeting.transcripts
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+  tasksExtracted:
+    address: meeting.items.extracted
+    title: Tasks extracted (routing key)
+    description: Published to exchange `meetings` by the Python worker with the tasks an LLM extracted from the transcript.
+    messages:
+      tasksExtracted:
+        $ref: '#/components/messages/TasksExtracted'
+    bindings:
+      amqp:
+        is: routingKey
+        exchange:
+          name: meetings
+          type: topic
+          durable: true
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+  taskItemsQueue:
+    address: task.items
+    title: task.items (queue)
+    description: Bound to exchange `meetings` with routing key `meeting.items.extracted`. Dead-letter queue `task.items.dlq`.
+    messages:
+      tasksExtracted:
+        $ref: '#/components/messages/TasksExtracted'
+    bindings:
+      amqp:
+        is: queue
+        queue:
+          name: task.items
+          durable: true
+          exclusive: false
+          autoDelete: false
+          vhost: /
+        bindingVersion: 0.3.0
+operations:
+  publishAudioFileUploaded:
+    action: send
+    channel:
+      $ref: '#/channels/audioFileUploaded'
+    summary: meeting-api publishes this after storing the audio file of a new meeting.
+    messages:
+      - $ref: '#/channels/audioFileUploaded/messages/audioFileUploaded'
+  consumeAudioFileUploaded:
+    action: receive
+    channel:
+      $ref: '#/channels/audioProcessQueue'
+    summary: The Python worker downloads the audio file from `audioFileUrl` and transcribes it.
+    messages:
+      - $ref: '#/channels/audioProcessQueue/messages/audioFileUploaded'
+  publishTranscriptReady:
+    action: send
+    channel:
+      $ref: '#/channels/transcriptReady'
+    summary: The Python worker publishes the finished transcript.
+    messages:
+      - $ref: '#/channels/transcriptReady/messages/transcriptReady'
+  consumeTranscriptReady:
+    action: receive
+    channel:
+      $ref: '#/channels/meetingTranscriptsQueue'
+    summary: meeting-api saves the transcript and sets the meeting's status to `READY`.
+    messages:
+      - $ref: '#/channels/meetingTranscriptsQueue/messages/transcriptReady'
+  publishTasksExtracted:
+    action: send
+    channel:
+      $ref: '#/channels/tasksExtracted'
+    summary: The Python worker publishes the tasks extracted from the transcript.
+    messages:
+      - $ref: '#/channels/tasksExtracted/messages/tasksExtracted'
+  consumeTasksExtracted:
+    action: receive
+    channel:
+      $ref: '#/channels/taskItemsQueue'
+    summary: task-api resolves owner names through user-api and saves the tasks as `OPEN`.
+    messages:
+      - $ref: '#/channels/taskItemsQueue/messages/tasksExtracted'
+components:
+  messages:
+    AudioFileUploaded:
+      name: AudioFileUploadedMessage
+      title: Audio file uploaded
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/AudioFileUploadedMessage'
+    TranscriptReady:
+      name: TranscriptReadyMessage
+      title: Transcript ready
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/TranscriptReadyMessage'
+    TasksExtracted:
+      name: TasksExtractedMessage
+      title: Tasks extracted
+      contentType: application/json
+      payload:
+        $ref: '#/components/schemas/TasksExtractedMessage'
+  schemas:
+    AudioFileUploadedMessage:
+      type: object
+      required: [meetingId, audioFileUrl, contentType, uploadedAt]
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        audioFileUrl:
+          type: string
+          format: uri
+          description: Internal URL of meeting-api's `GET /api/meetings/{meetingId}/audio-file`.
+          examples:
+            - http://localhost:8082/api/meetings/7c9e6679-7425-40de-944b-e07fc1f90ae7/audio-file
+        contentType:
+          type: string
+          description: Content type of the uploaded audio file.
+          examples:
+            - audio/mpeg
+        uploadedAt:
+          type: string
+          format: date-time
+    TranscriptReadyMessage:
+      type: object
+      required: [meetingId, text, language]
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        text:
+          type: string
+          examples:
+            - Alex will send the budget draft by Friday.
+        language:
+          type: string
+          description: ISO 639-1 code detected by Whisper.
+          examples:
+            - en
+    TasksExtractedMessage:
+      type: object
+      required: [meetingId, tasks]
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        tasks:
+          type: array
+          description: May be empty when the meeting has no tasks.
+          items:
+            $ref: '#/components/schemas/ExtractedTask'
+    ExtractedTask:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+          examples:
+            - Send budget draft
+        ownerName:
+          type: [string, 'null']
+          description: The owner's name as said in the meeting; task-api resolves it to a user id. Omitted or `null` when nobody was named.
+          examples:
+            - Alex
+        dueDate:
+          type: [string, 'null']
+          format: date
+          description: Omitted or `null` when no deadline was mentioned.
+          examples:
+            - '2026-12-12'

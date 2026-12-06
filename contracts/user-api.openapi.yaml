@@ -1,0 +1,514 @@
+openapi: 3.1.0
+info:
+  title: user-api
+  version: 0.1.0
+  summary: Users, teams and authentication.
+  contact:
+    name: Meeting Recorder team
+    url: https://github.com/RaulCutean/MeetingRecorder
+  description: |
+    Owns users, teams and login. Issues the JWT that the gateway checks on every other `/api/**` call.
+
+    **Authentication:** call `POST /api/auth/login`, then send `Authorization: Bearer <accessToken>`.
+    Any authenticated user may call every endpoint (no roles yet).
+
+    **Pagination:** list endpoints take `page`, `size` and `sort` and return Spring Data's `PagedModel` shape:
+    `{ "content": [...], "page": { "size", "number", "totalElements", "totalPages" } }`.
+
+    **Errors:** every error response is an RFC 9457 `ProblemDetail` (`application/problem+json`).
+
+    Other services (task-api, mcp-api) call these endpoints directly on port 8081 with the same paths.
+servers:
+  - url: /
+    description: API gateway (the server that serves this document)
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+    description: Registration and login. These two endpoints don't need an access token.
+  - name: Users
+    description: Read users. Also used to resolve owner names into user ids.
+  - name: Teams
+    description: Create teams and manage their members.
+paths:
+  /api/auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Register a new user
+      description: Stores only a hash of the password. Doesn't log the user in; call `POST /api/auth/login` afterwards.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: User created.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '409':
+          description: A user with this email already exists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /api/auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Log in and get an access token
+      description: 'Returns a signed JWT to send as `Authorization: Bearer <accessToken>` on every other call.'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Credentials are valid.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Email or password is wrong. The response doesn't say which.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+  /api/users/me:
+    get:
+      tags: [Users]
+      operationId: getCurrentUser
+      summary: Get the user the access token was issued to
+      description: Used by the frontend after login to show who is signed in.
+      responses:
+        '200':
+          description: The current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/users:
+    get:
+      tags: [Users]
+      operationId: getUsers
+      summary: List users
+      description: Optionally filtered by name, e.g. to resolve an owner name extracted from a meeting into a user id.
+      parameters:
+        - name: name
+          in: query
+          description: Case-insensitive match on any part of `fullName`.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+          example: alex
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: A page of users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      tags: [Users]
+      operationId: getUser
+      summary: Get a user
+      description: Used by other services to look up a task owner by id.
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/teams:
+    post:
+      tags: [Teams]
+      operationId: createTeam
+      summary: Create a team
+      description: The team starts with no members.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTeamRequest'
+      responses:
+        '201':
+          description: Team created.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '409':
+          description: A team with this name already exists.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+    get:
+      tags: [Teams]
+      operationId: getTeams
+      summary: List teams
+      description: Each team includes its members.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: A page of teams.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/teams/{teamId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+    get:
+      tags: [Teams]
+      operationId: getTeam
+      summary: Get a team with its members
+      description: Includes every member as a `UserResponse`.
+      responses:
+        '200':
+          description: The team.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/teams/{teamId}/members/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/TeamId'
+      - $ref: '#/components/parameters/UserId'
+    put:
+      tags: [Teams]
+      operationId: addTeamMember
+      summary: Add a user to a team
+      description: Idempotent. Adding a user who is already a member changes nothing and still returns 200.
+      responses:
+        '200':
+          description: The updated team.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The team or the user doesn't exist.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+    delete:
+      tags: [Teams]
+      operationId: removeTeamMember
+      summary: Remove a user from a team
+      description: Idempotent. Removing a user who isn't a member still returns 204.
+      responses:
+        '204':
+          description: The user isn't a member of the team any more.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The team doesn't exist.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from `POST /api/auth/login`. Checked by the gateway.
+  parameters:
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TeamId:
+      name: teamId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      description: Zero-based page index.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      description: |
+        Sort criteria as `property,direction` using response property names, e.g. `createdAt,desc`.
+        Repeat the parameter to sort by several properties. Default: `createdAt,desc`.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          pattern: '^[a-zA-Z]+(,(asc|desc))?$'
+      example: ['createdAt,desc']
+  headers:
+    Location:
+      description: URL of the created resource.
+      schema:
+        type: string
+        format: uri-reference
+  responses:
+    BadRequest:
+      description: The request is invalid (validation, malformed JSON or id, or an unknown sort property).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: The access token is missing, invalid or expired.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: The resource doesn't exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [email, password, fullName]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: alex@example.com
+        password:
+          type: string
+          format: password
+          minLength: 8
+          maxLength: 72
+          writeOnly: true
+        fullName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Alex Popescu
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 254
+          example: alex@example.com
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 72
+          writeOnly: true
+    AuthResponse:
+      type: object
+      required: [accessToken, tokenType, expiresInSeconds]
+      properties:
+        accessToken:
+          type: string
+          description: Signed JWT.
+        tokenType:
+          type: string
+          description: Always `Bearer`.
+          example: Bearer
+        expiresInSeconds:
+          type: integer
+          format: int64
+          example: 3600
+    UserResponse:
+      type: object
+      required: [userId, email, fullName, createdAt]
+      properties:
+        userId:
+          type: string
+          format: uuid
+        email:
+          type: string
+          format: email
+          example: alex@example.com
+        fullName:
+          type: string
+          example: Alex Popescu
+        createdAt:
+          type: string
+          format: date-time
+    UserPageResponse:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    CreateTeamRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Backend team
+    TeamResponse:
+      type: object
+      required: [teamId, name, members, createdAt]
+      properties:
+        teamId:
+          type: string
+          format: uuid
+        name:
+          type: string
+          example: Backend team
+        members:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserResponse'
+        createdAt:
+          type: string
+          format: date-time
+    TeamPageResponse:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/TeamResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    PageMetadata:
+      type: object
+      description: Spring Data `PagedModel.PageMetadata`.
+      required: [size, number, totalElements, totalPages]
+      properties:
+        size:
+          type: integer
+          format: int64
+          example: 20
+        number:
+          type: integer
+          format: int64
+          description: Zero-based page index.
+          example: 0
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          format: int64
+          example: 3
+    ProblemDetail:
+      type: object
+      description: RFC 9457 problem details, as produced by Spring's `ProblemDetail`.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+          example: Not Found
+        status:
+          type: integer
+          format: int32
+          example: 404
+        detail:
+          type: string
+          example: User 7c9e6679-7425-40de-944b-e07fc1f90ae7 doesn't exist.
+        instance:
+          type: string
+          format: uri-reference
+          example: /api/users/7c9e6679-7425-40de-944b-e07fc1f90ae7
+      additionalProperties: true

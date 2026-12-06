@@ -1,0 +1,640 @@
+openapi: 3.1.0
+info:
+  title: task-api
+  version: 0.1.0
+  summary: Tasks, owner workloads and assignment proposals.
+  contact:
+    name: Meeting Recorder team
+    url: https://github.com/RaulCutean/MeetingRecorder
+  description: |
+    Owns tasks and assignment proposals. Tasks are created from `meeting.items.extracted` messages
+    (see `messages.asyncapi.yaml`) or manually. The agent reads overdue tasks and owner workloads and creates
+    `PENDING` proposals through mcp-api; nothing changes until a user approves a proposal.
+
+    **Authentication:** `Authorization: Bearer <accessToken>` from user-api's `POST /api/auth/login`, checked by the gateway.
+
+    **Pagination:** list endpoints take `page`, `size` and `sort` and return Spring Data's `PagedModel` shape:
+    `{ "content": [...], "page": { "size", "number", "totalElements", "totalPages" } }`.
+
+    **Errors:** every error response is an RFC 9457 `ProblemDetail` (`application/problem+json`).
+
+    mcp-api calls these endpoints directly on port 8083 with the same paths: `getOverdueTasks` backs the
+    `get_overdue_items` tool, `getOwnerWorkloads` backs `get_owner_workload` and `createProposal` backs
+    `propose_assignment`.
+servers:
+  - url: /
+    description: API gateway (the server that serves this document)
+security:
+  - bearerAuth: []
+tags:
+  - name: Tasks
+    description: Create, list, read and update tasks, and list overdue or unassigned ones.
+  - name: OwnerWorkloads
+    description: Open and overdue task counts per owner.
+  - name: Proposals
+    description: Assignment proposals created by the agent and approved or rejected by a user.
+paths:
+  /api/tasks:
+    post:
+      tags: [Tasks]
+      operationId: createTask
+      summary: Create a task manually
+      description: Tasks extracted from meetings arrive through RabbitMQ; this endpoint is for manual tasks and demo data. The status starts as `OPEN`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateTaskRequest'
+      responses:
+        '201':
+          description: Task created.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    get:
+      tags: [Tasks]
+      operationId: getTasks
+      summary: List tasks
+      description: All filters are optional and combined with AND.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/TaskStatus'
+        - name: ownerId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - name: meetingId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: A page of tasks.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/tasks/overdue:
+    get:
+      tags: [Tasks]
+      operationId: getOverdueTasks
+      summary: List overdue and unassigned tasks
+      description: |
+        Returns `OPEN` tasks that are either past their due date (`dueDate` before today and on or after `since`)
+        or have no owner (created on or after `since`). Ordered by `daysOverdue`, highest first.
+        Backs the `get_overdue_items(since)` MCP tool.
+      parameters:
+        - name: since
+          in: query
+          required: true
+          description: Start of the review window.
+          schema:
+            type: string
+            format: date
+          example: '2026-11-01'
+      responses:
+        '200':
+          description: The overdue and unassigned tasks (not paginated).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OverdueTaskResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/tasks/{taskId}:
+    parameters:
+      - $ref: '#/components/parameters/TaskId'
+    get:
+      tags: [Tasks]
+      operationId: getTask
+      summary: Get a task
+      description: '`ownerId` is `null` when the task is unassigned.'
+      responses:
+        '200':
+          description: The task.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [Tasks]
+      operationId: updateTask
+      summary: Replace a task's editable fields
+      description: Full replacement. Send `null` for `dueDate` or `ownerId` to clear them.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        '200':
+          description: The updated task.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TaskResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/owner-workloads:
+    get:
+      tags: [OwnerWorkloads]
+      operationId: getOwnerWorkloads
+      summary: Count open and overdue tasks per owner
+      description: |
+        Counts `OPEN` tasks created in the last `days` days, per owner. Owners with no open tasks in the window aren't
+        listed; get all users from user-api's `GET /api/users`. Backs the `get_owner_workload(days)` MCP tool.
+      parameters:
+        - name: days
+          in: query
+          required: true
+          description: Length of the window, ending today.
+          schema:
+            type: integer
+            format: int32
+            minimum: 1
+            maximum: 365
+          example: 30
+      responses:
+        '200':
+          description: One entry per owner (not paginated).
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/OwnerWorkloadResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/proposals:
+    post:
+      tags: [Proposals]
+      operationId: createProposal
+      summary: Propose a new owner for a task
+      description: |
+        Creates a `PENDING` proposal. The task doesn't change until the proposal is approved.
+        A task can have at most one `PENDING` proposal. Backs the `propose_assignment(item_id, owner, reason)` MCP tool.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProposalRequest'
+      responses:
+        '201':
+          description: Proposal created with status `PENDING`.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The task doesn't exist.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: The task already has a `PENDING` proposal, or it isn't `OPEN`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+    get:
+      tags: [Proposals]
+      operationId: getProposals
+      summary: List proposals
+      description: All filters are optional and combined with AND. The approval queue is `status=PENDING`.
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/ProposalStatus'
+        - name: taskId
+          in: query
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: A page of proposals.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/proposals/{proposalId}:
+    parameters:
+      - $ref: '#/components/parameters/ProposalId'
+    get:
+      tags: [Proposals]
+      operationId: getProposal
+      summary: Get a proposal
+      description: '`decidedAt` is set once the proposal has been approved or rejected.'
+      responses:
+        '200':
+          description: The proposal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      tags: [Proposals]
+      operationId: decideProposal
+      summary: Approve or reject a proposal
+      description: Approving sets the task's `ownerId` to the proposal's `proposedOwnerId`. Rejecting leaves the task unchanged.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalDecisionRequest'
+      responses:
+        '200':
+          description: The decided proposal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The proposal isn't `PENDING` any more.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from user-api's `POST /api/auth/login`. Checked by the gateway.
+  parameters:
+    TaskId:
+      name: taskId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProposalId:
+      name: proposalId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      description: Zero-based page index.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      description: |
+        Sort criteria as `property,direction` using response property names, e.g. `createdAt,desc`.
+        Repeat the parameter to sort by several properties. Default: `createdAt,desc`.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          pattern: '^[a-zA-Z]+(,(asc|desc))?$'
+      example: ['createdAt,desc']
+  headers:
+    Location:
+      description: URL of the created resource.
+      schema:
+        type: string
+        format: uri-reference
+  responses:
+    BadRequest:
+      description: The request is invalid (validation, malformed JSON or id, or an unknown sort property).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: The access token is missing, invalid or expired.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: The resource doesn't exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    TaskStatus:
+      type: string
+      enum: [OPEN, DONE]
+    CreateTaskRequest:
+      type: object
+      required: [meetingId, title]
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+          description: The meeting the task comes from.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: Send budget draft
+        dueDate:
+          type: string
+          format: date
+          example: '2026-12-12'
+        ownerId:
+          type: string
+          format: uuid
+          description: A user id from user-api. Omit to leave the task unassigned.
+    UpdateTaskRequest:
+      type: object
+      required: [title, status, dueDate, ownerId]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+          example: Send budget draft
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        dueDate:
+          type: [string, 'null']
+          format: date
+          example: '2026-12-12'
+        ownerId:
+          type: [string, 'null']
+          format: uuid
+          description: A user id from user-api, or `null` to unassign.
+    TaskResponse:
+      type: object
+      required: [taskId, meetingId, title, ownerId, dueDate, status, createdAt]
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Send budget draft
+        ownerId:
+          type: [string, 'null']
+          format: uuid
+          description: '`null` when the task is unassigned.'
+        dueDate:
+          type: [string, 'null']
+          format: date
+          example: '2026-12-12'
+        status:
+          $ref: '#/components/schemas/TaskStatus'
+        createdAt:
+          type: string
+          format: date-time
+    TaskPageResponse:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    OverdueTaskResponse:
+      type: object
+      required: [taskId, meetingId, title, ownerId, dueDate, daysOverdue, isUnassigned]
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        meetingId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Send budget draft
+        ownerId:
+          type: [string, 'null']
+          format: uuid
+        dueDate:
+          type: [string, 'null']
+          format: date
+          example: '2026-11-27'
+        daysOverdue:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Days since `dueDate`; 0 when the task has no due date or isn't past it.
+          example: 9
+        isUnassigned:
+          type: boolean
+          description: '`true` when `ownerId` is `null`.'
+    OwnerWorkloadResponse:
+      type: object
+      required: [ownerId, openTaskCount, overdueTaskCount]
+      properties:
+        ownerId:
+          type: string
+          format: uuid
+        openTaskCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: '`OPEN` tasks owned in the window, including overdue ones.'
+          example: 9
+        overdueTaskCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: '`OPEN` tasks owned in the window whose `dueDate` is before today.'
+          example: 7
+    ProposalStatus:
+      type: string
+      enum: [PENDING, APPROVED, REJECTED]
+    CreateProposalRequest:
+      type: object
+      required: [taskId, proposedOwnerId, reason]
+      properties:
+        taskId:
+          type: string
+          format: uuid
+        proposedOwnerId:
+          type: string
+          format: uuid
+          description: A user id from user-api.
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          example: Task 'Send budget draft' is 9 days overdue. Alex has 7 overdue tasks, and Sam has none.
+    ProposalDecisionRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          description: The decision. A `ProposalStatus` other than `PENDING`.
+          enum: [APPROVED, REJECTED]
+    ProposalResponse:
+      type: object
+      required: [proposalId, taskId, proposedOwnerId, reason, status, createdAt, decidedAt]
+      properties:
+        proposalId:
+          type: string
+          format: uuid
+        taskId:
+          type: string
+          format: uuid
+        proposedOwnerId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+          example: Task 'Send budget draft' is 9 days overdue. Alex has 7 overdue tasks, and Sam has none.
+        status:
+          $ref: '#/components/schemas/ProposalStatus'
+        createdAt:
+          type: string
+          format: date-time
+        decidedAt:
+          type: [string, 'null']
+          format: date-time
+          description: '`null` while the proposal is `PENDING`.'
+    ProposalPageResponse:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/ProposalResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    PageMetadata:
+      type: object
+      description: Spring Data `PagedModel.PageMetadata`.
+      required: [size, number, totalElements, totalPages]
+      properties:
+        size:
+          type: integer
+          format: int64
+          example: 20
+        number:
+          type: integer
+          format: int64
+          description: Zero-based page index.
+          example: 0
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          format: int64
+          example: 3
+    ProblemDetail:
+      type: object
+      description: RFC 9457 problem details, as produced by Spring's `ProblemDetail`.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+          example: Not Found
+        status:
+          type: integer
+          format: int32
+          example: 404
+        detail:
+          type: string
+          example: Task 7c9e6679-7425-40de-944b-e07fc1f90ae7 doesn't exist.
+        instance:
+          type: string
+          format: uri-reference
+          example: /api/tasks/7c9e6679-7425-40de-944b-e07fc1f90ae7
+      additionalProperties: true
