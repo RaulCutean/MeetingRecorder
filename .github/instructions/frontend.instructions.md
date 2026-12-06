@@ -12,9 +12,17 @@ Applies only to `frontend/**`. Repository-wide rules, including the **naming glo
 - Routing with React Router (`react-router`); routes are declared in `src/App.tsx`.
 - Structure by feature: `src/features/<feature>/` (`meetings`, `tasks`, `proposals`, `auth`); shared code in
   `src/core` (API client, auth, models) and `src/shared` (reusable UI).
-- Plain CSS; global styles in `src/index.css`, component styles in a `*.css` file next to the component.
-- No extra libraries (state managers, UI kits, data-fetching libs) without agreeing first; `useState`/`useEffect`
-  and `fetch` are enough for now.
+- UI: [shadcn/ui](https://ui.shadcn.com) (Radix base, `radix-nova` style) on Tailwind CSS v4, icons from
+  `lucide-react`. Style with Tailwind classes; no per-component `*.css` files.
+  - Generated components live in `src/components/ui/`. Add them with `npx shadcn@latest add <name>`; don't
+    hand-edit them unless the change is meant for every use.
+  - App-level reusable pieces (page header, status badges, avatars) live in `src/shared/`.
+  - Theme tokens (dark navy palette, plus `success`/`warning`) are CSS variables in `src/index.css`; the app always
+    runs in dark mode (`<html class="dark">`). Use the tokens (`bg-card`, `text-muted-foreground`, `text-primary`…),
+    not raw colours.
+  - Import alias `@/` maps to `src/` (used by shadcn components).
+- No other extra libraries (state managers, data-fetching libs, other UI kits) without agreeing first;
+  `useState`/`useEffect` and `fetch` are enough for now.
 
 ## Naming
 - Components and their files are PascalCase (`MeetingList.tsx`); hooks are `useXxx` (`useMeetings.ts`); other
