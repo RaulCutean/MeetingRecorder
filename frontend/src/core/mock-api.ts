@@ -45,8 +45,9 @@ interface Workload {
 /** Audio of meetings uploaded in this tab; object URLs don't survive a reload. */
 const audioFileUrls = new Map<number, string>();
 
+/** Simulated latency: reads answer at once, writes and the agent review wait a little so loading states show. */
 function pause(ms: number): Promise<void> {
-  return new Promise((resolve) => window.setTimeout(resolve, ms));
+  return ms === 0 ? Promise.resolve() : new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
 function copy<T>(value: T): T {
@@ -249,7 +250,7 @@ function decideProposal(proposalId: number, status: 'APPROVED' | 'REJECTED'): Pr
 
 export const mockApi: Api = {
   async login({ username, password }) {
-    await pause(400);
+    await pause(200);
     const user = loadStore().users.find((candidate) => candidate.username === username.trim().toLowerCase());
     if (!user || password !== DEMO_PASSWORD) {
       throw new Error('Wrong username or password');
@@ -258,12 +259,12 @@ export const mockApi: Api = {
   },
 
   async getUsers() {
-    await pause(150);
+    await pause(0);
     return copy(loadStore().users);
   },
 
   async getMeetings(query) {
-    await pause(250);
+    await pause(0);
     const store = loadStore();
     const words = (query ?? '').toLowerCase().split(/\s+/).filter(Boolean);
     const meetings = store.meetings.filter((meeting) => {
@@ -275,12 +276,12 @@ export const mockApi: Api = {
   },
 
   async getMeeting(meetingId) {
-    await pause(150);
+    await pause(0);
     return copy(getMeetingFrom(loadStore(), meetingId));
   },
 
   async createMeeting(title, audioFile) {
-    await pause(900);
+    await pause(500);
     const store = loadStore();
     const meeting: MeetingResponse = {
       meetingId: store.nextId++,
@@ -300,7 +301,7 @@ export const mockApi: Api = {
   },
 
   async findTranscript(meetingId) {
-    await pause(200);
+    await pause(0);
     const transcript = loadStore().transcripts.find((candidate) => candidate.meetingId === meetingId);
     return transcript ? copy(transcript) : null;
   },
@@ -310,7 +311,7 @@ export const mockApi: Api = {
   },
 
   async getTasks(meetingId) {
-    await pause(200);
+    await pause(0);
     const tasks = loadStore().tasks.filter(
       (task) => meetingId === undefined || task.meetingId === meetingId,
     );
@@ -318,23 +319,23 @@ export const mockApi: Api = {
   },
 
   async getProposals() {
-    await pause(200);
+    await pause(0);
     return copy(loadStore().proposals);
   },
 
   async approveProposal(proposalId) {
-    await pause(350);
+    await pause(150);
     return decideProposal(proposalId, 'APPROVED');
   },
 
   async rejectProposal(proposalId) {
-    await pause(350);
+    await pause(150);
     return decideProposal(proposalId, 'REJECTED');
   },
 
   /** Plays one agent run: get_overdue_items, get_owner_workload, then propose_assignment per task. */
   async runReview() {
-    await pause(1800);
+    await pause(1200);
     const store = loadStore();
     const members = store.users.filter((user) => user.role === 'MEMBER');
     const currentWorkloads = calculateWorkloads(store, members);

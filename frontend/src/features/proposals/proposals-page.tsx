@@ -4,6 +4,8 @@ import { formatDate, plural } from '../../core/dates.ts';
 import { notifyProposalsChanged, useLoad } from '../../core/hooks.ts';
 import type { ProposalResponse } from '../../core/models.ts';
 import { useUsers } from '../../core/use-users.ts';
+import { Person } from '../../shared/avatar.tsx';
+import { ArrowRightIcon, SparkIcon } from '../../shared/icons.tsx';
 import { OverdueBadge, StatusBadge } from '../../shared/status-badge.tsx';
 
 const DECIDED_SHOWN = 8;
@@ -75,18 +77,17 @@ export function ProposalsPage() {
     <>
       <header className="page-header">
         <div>
-          <p className="eyebrow">Approval queue</p>
           <h1>Proposals</h1>
+          <p className="page-subtitle">
+            The agent reviews overdue and unassigned tasks weekly and suggests new owners. Nothing changes until
+            someone approves.
+          </p>
         </div>
         <button className="button" type="button" onClick={runReview} disabled={isReviewing}>
+          <SparkIcon />
           {isReviewing ? 'Agent reviewing…' : 'Run review now'}
         </button>
       </header>
-      <p className="lead muted">
-        Every week the agent looks at overdue and unassigned tasks and at each owner's workload, then
-        proposes new owners. Nothing changes until someone approves.
-      </p>
-
       {isReviewing && (
         <div className="notice processing">
           <span className="pulse" aria-hidden="true" />
@@ -115,13 +116,11 @@ export function ProposalsPage() {
                   {task && <OverdueBadge dueDate={task.dueDate} isOpen={task.status === 'OPEN'} />}
                 </div>
                 <div className="proposal-change">
-                  <span className={proposal.currentOwnerId === null ? 'unassigned' : ''}>
-                    {ownerName(proposal.currentOwnerId)}
-                  </span>
+                  <Person user={findUser(proposal.currentOwnerId)} />
                   <span className="arrow" aria-label="to">
-                    →
+                    <ArrowRightIcon size={14} />
                   </span>
-                  <strong>{ownerName(proposal.proposedOwnerId)}</strong>
+                  <Person user={findUser(proposal.proposedOwnerId)} />
                 </div>
                 <blockquote className="proposal-reason">{proposal.reason}</blockquote>
                 <div className="proposal-actions">
@@ -154,7 +153,7 @@ export function ProposalsPage() {
           <ul className="list">
             {decidedProposals.map((proposal) => (
               <li key={proposal.proposalId} className="list-row decided-row">
-                <span>{tasksById.get(proposal.taskId)?.title ?? `Task ${proposal.taskId}`}</span>
+                <span className="list-title">{tasksById.get(proposal.taskId)?.title ?? `Task ${proposal.taskId}`}</span>
                 <span className="muted">
                   {ownerName(proposal.currentOwnerId)} → {ownerName(proposal.proposedOwnerId)}
                 </span>

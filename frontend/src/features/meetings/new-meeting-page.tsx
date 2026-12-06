@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../../core/api.ts';
+import { ArrowLeftIcon, MicIcon, UploadIcon } from '../../shared/icons.tsx';
 import { useAudioRecorder } from './use-audio-recorder.ts';
 
 type AudioSource = 'upload' | 'record';
@@ -41,16 +42,17 @@ export function NewMeetingPage() {
   return (
     <>
       <Link className="back-link" to="/meetings">
-        ← Meetings
+        <ArrowLeftIcon size={14} />
+        Meetings
       </Link>
       <header className="page-header">
         <div>
-          <p className="eyebrow">New entry</p>
           <h1>New meeting</h1>
+          <p className="page-subtitle">Upload a recording or record one here. Transcription starts right after.</p>
         </div>
       </header>
 
-      <form className="form" onSubmit={handleSubmit}>
+      <form className="form card" onSubmit={handleSubmit}>
         <label className="field">
           <span>Title</span>
           <input
@@ -90,10 +92,15 @@ export function NewMeetingPage() {
                 accept="audio/*"
                 onChange={(event) => setUploadedFile(event.target.files?.[0] ?? null)}
               />
+              <span className="drop-zone-icon">
+                <UploadIcon size={20} />
+              </span>
               {uploadedFile ? (
                 <span className="drop-zone-file">{uploadedFile.name}</span>
               ) : (
-                <span>Choose an audio file</span>
+                <span>
+                  <strong>Choose an audio file</strong> or drop it here
+                </span>
               )}
               <span className="muted drop-zone-hint">mp3, wav, m4a, webm</span>
             </label>
@@ -111,7 +118,13 @@ export function NewMeetingPage() {
                 </>
               ) : (
                 <>
-                  {recorder.audioFileUrl && <audio controls src={recorder.audioFileUrl} />}
+                  {recorder.audioFileUrl ? (
+                    <audio controls src={recorder.audioFileUrl} />
+                  ) : (
+                    <span className="drop-zone-icon">
+                      <MicIcon size={20} />
+                    </span>
+                  )}
                   <button type="button" className="button button-secondary" onClick={recorder.start}>
                     {recorder.audioFile ? 'Record again' : 'Start recording'}
                   </button>

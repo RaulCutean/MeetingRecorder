@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { api } from '../../core/api.ts';
 import { formatDate } from '../../core/dates.ts';
 import { useDebouncedValue, useInterval, useLoad } from '../../core/hooks.ts';
+import { ChevronRightIcon, PlusIcon, SearchIcon, WaveIcon } from '../../shared/icons.tsx';
 import { StatusBadge } from '../../shared/status-badge.tsx';
 
 export function MeetingsPage() {
@@ -17,22 +18,25 @@ export function MeetingsPage() {
     <>
       <header className="page-header">
         <div>
-          <p className="eyebrow">Archive</p>
           <h1>Meetings</h1>
+          <p className="page-subtitle">Recordings, transcripts and the tasks pulled from them.</p>
         </div>
         <Link className="button" to="/meetings/new">
+          <PlusIcon />
           New meeting
         </Link>
       </header>
 
-      <input
-        className="search"
-        type="search"
-        placeholder="Search titles and transcripts"
-        aria-label="Search meetings"
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-      />
+      <label className="search">
+        <SearchIcon />
+        <input
+          type="search"
+          placeholder="Search titles and transcripts"
+          aria-label="Search meetings"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      </label>
 
       {meetings.error && <p className="error">{meetings.error}</p>}
       {meetings.data &&
@@ -44,10 +48,16 @@ export function MeetingsPage() {
           <ul className="list">
             {meetings.data.map((meeting) => (
               <li key={meeting.meetingId}>
-                <Link className="list-row" to={`/meetings/${meeting.meetingId}`}>
-                  <span className="list-title">{meeting.title}</span>
-                  <span className="muted">{formatDate(meeting.createdAt)}</span>
+                <Link className="list-row meeting-row" to={`/meetings/${meeting.meetingId}`}>
+                  <span className="row-icon">
+                    <WaveIcon />
+                  </span>
+                  <span className="row-main">
+                    <span className="list-title">{meeting.title}</span>
+                    <span className="row-sub">{formatDate(meeting.createdAt)}</span>
+                  </span>
                   <StatusBadge status={meeting.status} />
+                  <ChevronRightIcon className="row-chevron" />
                 </Link>
               </li>
             ))}

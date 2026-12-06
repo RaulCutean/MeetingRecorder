@@ -6,6 +6,7 @@ import { countDaysOverdue, formatDate } from '../../core/dates.ts';
 import { useLoad } from '../../core/hooks.ts';
 import type { TaskResponse } from '../../core/models.ts';
 import { useUsers } from '../../core/use-users.ts';
+import { Person } from '../../shared/avatar.tsx';
 import { OverdueBadge, StatusBadge } from '../../shared/status-badge.tsx';
 
 type TaskFilter = 'all' | 'overdue' | 'unassigned' | 'mine';
@@ -49,8 +50,8 @@ export function TasksPage() {
     <>
       <header className="page-header">
         <div>
-          <p className="eyebrow">Ledger</p>
           <h1>Tasks</h1>
+          <p className="page-subtitle">Everything agreed in meetings, open tasks first.</p>
         </div>
       </header>
 
@@ -86,16 +87,16 @@ export function TasksPage() {
               {visibleTasks.map((task) => (
                 <tr key={task.taskId} className={task.status === 'DONE' ? 'is-done' : ''}>
                   <td className="task-title">{task.title}</td>
-                  <td className={task.ownerId === null ? 'unassigned' : ''}>
-                    {findUser(task.ownerId)?.displayName ?? 'Unassigned'}
+                  <td>
+                    <Person user={findUser(task.ownerId)} />
                   </td>
                   <td className="task-due">
-                    {task.dueDate ? formatDate(task.dueDate) : '—'}
+                    <span className="muted">{task.dueDate ? formatDate(task.dueDate) : '—'}</span>
                     <OverdueBadge dueDate={task.dueDate} isOpen={task.status === 'OPEN'} />
                     {task.status === 'DONE' && <StatusBadge status="DONE" />}
                   </td>
                   <td>
-                    <Link to={`/meetings/${task.meetingId}`}>
+                    <Link className="subtle-link" to={`/meetings/${task.meetingId}`}>
                       {meetingTitles.get(task.meetingId) ?? 'Meeting'}
                     </Link>
                   </td>

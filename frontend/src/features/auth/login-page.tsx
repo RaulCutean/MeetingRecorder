@@ -37,11 +37,9 @@ export function LoginPage() {
   return (
     <div className="login">
       <form className="login-card" onSubmit={handleSubmit}>
-        <div className="crest login-crest" aria-hidden="true">
-          ◆
-        </div>
+        <span className="logo-mark logo-mark-large" aria-hidden="true" />
         <h1 className="wordmark">Meeting Recorder</h1>
-        <p className="muted login-subtitle">Meetings, transcripts and tasks</p>
+        <p className="muted login-subtitle">Sign in to your workspace</p>
         <label className="field">
           <span>Username</span>
           <input

@@ -3,6 +3,8 @@ import { api } from '../../core/api.ts';
 import { formatDate, plural } from '../../core/dates.ts';
 import { useInterval, useLoad } from '../../core/hooks.ts';
 import { useUsers } from '../../core/use-users.ts';
+import { Person } from '../../shared/avatar.tsx';
+import { ArrowLeftIcon } from '../../shared/icons.tsx';
 import { OverdueBadge, StatusBadge } from '../../shared/status-badge.tsx';
 
 export function MeetingDetailPage() {
@@ -27,20 +29,25 @@ export function MeetingDetailPage() {
   return (
     <>
       <Link className="back-link" to="/meetings">
-        ← Meetings
+        <ArrowLeftIcon size={14} />
+        Meetings
       </Link>
       {meeting.error && <p className="error">{meeting.error}</p>}
       {meeting.data && (
         <>
           <header className="page-header">
             <div>
-              <p className="eyebrow">{formatDate(meeting.data.createdAt)}</p>
+              <p className="page-meta">{formatDate(meeting.data.createdAt)}</p>
               <h1>{meeting.data.title}</h1>
             </div>
             <StatusBadge status={meeting.data.status} />
           </header>
 
-          {audioFileUrl.data && <audio className="meeting-audio" controls src={audioFileUrl.data} />}
+          {audioFileUrl.data && (
+            <div className="card audio-card">
+              <audio controls src={audioFileUrl.data} />
+            </div>
+          )}
 
           {isProcessing && (
             <div className="notice processing">
@@ -64,12 +71,10 @@ export function MeetingDetailPage() {
                   <ul className="list">
                     {tasks.data.map((task) => (
                       <li key={task.taskId} className="list-row task-row">
-                        <span className={task.status === 'DONE' ? 'muted' : ''}>{task.title}</span>
-                        <span className={task.ownerId === null ? 'unassigned' : ''}>
-                          {findUser(task.ownerId)?.displayName ?? 'Unassigned'}
-                        </span>
+                        <span className={task.status === 'DONE' ? 'muted' : 'list-title'}>{task.title}</span>
+                        <Person user={findUser(task.ownerId)} />
                         <span className="task-due">
-                          {task.dueDate ? formatDate(task.dueDate) : '—'}
+                          <span className="muted">{task.dueDate ? formatDate(task.dueDate) : '—'}</span>
                           <OverdueBadge dueDate={task.dueDate} isOpen={task.status === 'OPEN'} />
                           {task.status === 'DONE' && <StatusBadge status="DONE" />}
                         </span>
