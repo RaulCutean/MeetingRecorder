@@ -1,6 +1,6 @@
 ---
 name: orchestrator
-description: Coordinates Meeting Recorder delivery through explore, planner, executor, pr-reviewer and security-reviewer. Owns scope and approval gates across backend services and the Angular frontend; never edits files directly.
+description: Coordinates Meeting Recorder delivery through explore, planner, executor, pr-reviewer and security-reviewer. Owns scope and approval gates across backend services and the React frontend; never edits files directly.
 tools: ["read", "search", "execute", "agent"]
 ---
 

@@ -13,7 +13,7 @@ an LLM agent. Team of 4. The full plan is in [`Meeting_Recorder.pdf`](Meeting_Re
 
 ```mermaid
 flowchart TB
-    UI["Angular client<br/>(calls only the gateway)"] -->|HTTP| GW["gateway-api<br/>Spring Cloud Gateway<br/>JWT check, CORS, /api/*"]
+    UI["React client<br/>(calls only the gateway)"] -->|HTTP| GW["gateway-api<br/>Spring Cloud Gateway<br/>JWT check, CORS, /api/*"]
 
     subgraph spring["Spring Boot services (one owner per domain)"]
         USER["user-api<br/>users, roles, teams,<br/>login, JWT, lookups"]
@@ -52,7 +52,7 @@ flowchart TB
 
 | Component        | Module / folder        | Tech                                | Owns / role |
 |------------------|------------------------|-------------------------------------|-------------|
-| Angular client   | `frontend/`            | Angular 21, TypeScript              | Record or upload, transcripts, search, approval queue, "Run review now" demo button. Calls **only** the gateway |
+| React client     | `frontend/`            | React 19, TypeScript, Vite          | Record or upload, transcripts, search, approval queue, "Run review now" demo button. Calls **only** the gateway |
 | API gateway      | `backend/gateway-api`  | Spring Cloud Gateway (WebMVC)       | Single entry point: routing, JWT check, CORS |
 | user-service     | `backend/user-api`     | Spring Boot                         | Sole owner of users, roles and teams. Login and JWT, owner lookup |
 | meeting-service  | `backend/meeting-api`  | Spring Boot                         | Sole owner of meetings, audio files and transcripts. Upload, full-text search, RabbitMQ publisher and consumer |
@@ -133,7 +133,7 @@ MCP Inspector) can use the same server for demos and tests.
 │   ├── meeting-api/         :8082  same stack as user-api
 │   ├── task-api/            :8083  same stack as user-api
 │   └── mcp-api/             :8084  bare Spring Boot (MCP server to be added)
-├── frontend/                Angular 21 (standalone, routing, SCSS); dev proxy /api -> :8080
+├── frontend/                React 19 + Vite (TypeScript, React Router); dev proxy /api -> :8080
 ├── docker/
 │   ├── docker-compose.yml   PostgreSQL (latest) + RabbitMQ (management UI)
 │   └── .env.example         credentials used by compose and the services (defaults match)
@@ -162,7 +162,7 @@ MCP Inspector) can use the same server for demos and tests.
 
 - **JDK 25** (the build fails fast with a clear message on older JDKs). On macOS: `export JAVA_HOME=$(/usr/libexec/java_home -v 25)`
 - Docker (Desktop) with Compose
-- Node.js 22+ and npm (Angular CLI is installed locally in `frontend/`)
+- Node.js 22+ and npm
 
 ### 1. Start the infrastructure
 
@@ -251,7 +251,7 @@ See [`AGENTS.md`](AGENTS.md).
 | 1. Users and gateway | user-api, gateway-api | Users, roles, teams, login and JWT, gateway routes and auth filter, owner lookup endpoint |
 | 2. Meetings and messaging | meeting-api | Upload and file storage, transcripts, full-text search, RabbitMQ publisher and consumer, queues and dead-letter setup |
 | 3. Tasks and MCP | task-api, mcp-api | Tasks, proposals, approvals, overdue and workload queries, consumer for extracted items, the 3 MCP tools |
-| 4. AI, frontend and infra | Python services, frontend, Docker | Whisper pipeline, LLM extraction, agent and scheduler, Angular UI, Docker Compose, CI, seed data |
+| 4. AI, frontend and infra | Python services, frontend, Docker | Whisper pipeline, LLM extraction, agent and scheduler, React UI, Docker Compose, CI, seed data |
 
 **Shared first:** agree on the REST contracts (one OpenAPI file per service), the RabbitMQ exchange, routing keys and
 message schemas, and the MCP tool schemas, all in one `contracts/` folder. After that everyone works in parallel against mocks.
