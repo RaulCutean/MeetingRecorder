@@ -19,7 +19,7 @@ area instructions in `.github/instructions/` for the paths under review. **Never
 
 ## Threat model
 
-Trust boundaries: browser (Angular) -> **gateway-api** (only public entry, JWT check, CORS) -> user-api /
+Trust boundaries: browser (React) -> **gateway-api** (only public entry, JWT check, CORS) -> user-api /
 meeting-api / task-api; services -> each other over REST; services <-> RabbitMQ <-> Python worker and agent;
 agent -> **mcp-api** (`/mcp`) -> task-api / user-api; services -> PostgreSQL (shared user, one schema per service);
 worker/agent -> external LLM API.
@@ -67,7 +67,7 @@ missing planned features are not findings unless code relies on them.
 - CORS restricted to known origins; credentials allowed only with explicit origins.
 
 ### 5. Dependencies and deployment
-- Check declared/resolved versions (Spring Boot, Spring Cloud, Spring AI, PostgreSQL driver, Jackson, Angular, npm
+- Check declared/resolved versions (Spring Boot, Spring Cloud, Spring AI, PostgreSQL driver, Jackson, React, Vite, npm
   packages, Docker base images) against public advisories, matching actual reachable usage.
 - `docker/docker-compose.yml`: exposed ports, default credentials, `latest` tags (reproducibility), volumes.
 - Missing deployment configuration is a stated limitation, not verified-safe deployment.

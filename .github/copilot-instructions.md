@@ -3,7 +3,7 @@
 Repository-wide rules. They apply to **all** work, backend and frontend.
 Area-specific rules live in `.github/instructions/` and apply only to their paths:
 - `backend.instructions.md` → `backend/**` (Spring Boot services, layers, JPA, RabbitMQ)
-- `frontend.instructions.md` → `frontend/**` (Angular)
+- `frontend.instructions.md` → `frontend/**` (React)
 
 Don't apply backend conventions to frontend code, or the other way around.
 
@@ -17,7 +17,7 @@ implemented yet. `README.md` has the event flow and MCP tools; `AGENTS.md` has c
 | Path | What |
 |------|------|
 | `backend/` | Maven reactor: `gateway-api`, `user-api`, `meeting-api`, `task-api`, `mcp-api` (Java 25, Spring Boot 4.1) |
-| `frontend/` | Angular 21 client (TypeScript, SCSS) |
+| `frontend/` | React 19 client (TypeScript, Vite) |
 | `docker/` | `docker-compose.yml`: PostgreSQL (one schema per service) and RabbitMQ |
 
 ## System rules

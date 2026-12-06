@@ -7,7 +7,7 @@ The rules live in one place; read them before changing anything:
 |------|------------|----------|
 | `.github/copilot-instructions.md` | everything | project, system rules, **naming glossary and naming rules**, agents, safety |
 | `.github/instructions/backend.instructions.md` | `backend/**` | modules, layered architecture, per-layer naming, persistence, messaging |
-| `.github/instructions/frontend.instructions.md` | `frontend/**` | Angular structure, naming, gateway communication |
+| `.github/instructions/frontend.instructions.md` | `frontend/**` | React structure, naming, gateway communication |
 | `README.md` | | architecture, event flow, MCP tools, work split |
 
 ## Layout
@@ -20,7 +20,7 @@ The rules live in one place; read them before changing anything:
 | `backend/meeting-api` | Meetings, audio files, transcripts, full-text search. Port 8082, schema `meeting_schema` |
 | `backend/task-api` | Tasks and proposals. Port 8083, schema `task_schema` |
 | `backend/mcp-api` | MCP server (Spring AI MCP, to be added). Port 8084, **no database** |
-| `frontend/` | Angular 21 standalone app, dev proxy `/api` → `:8080` |
+| `frontend/` | React 19 + Vite app (TypeScript), dev proxy `/api` → `:8080` |
 | `docker/` | `docker-compose.yml` (PostgreSQL + RabbitMQ) and `.env.example` |
 
 Each service is a single Maven module with only its `*ApiApplication` class to start. Packages

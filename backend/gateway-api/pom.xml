@@ -11,7 +11,7 @@
 
     <artifactId>gateway-api</artifactId>
     <name>gateway-api</name>
-    <description>API gateway: single entry point for the Angular client. Routing, CORS, (later) JWT check.</description>
+    <description>API gateway: single entry point for the React client. Routing, CORS, (later) JWT check.</description>
 
     <dependencies>
         <dependency>

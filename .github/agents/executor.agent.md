@@ -1,6 +1,6 @@
 ---
 name: executor
-description: Implements the approved Meeting Recorder Scope Manifest across the Spring Boot services, Angular frontend, configuration and documentation. Follows the layered architecture and naming glossary; never writes tests or delegates.
+description: Implements the approved Meeting Recorder Scope Manifest across the Spring Boot services, React frontend, configuration and documentation. Follows the layered architecture and naming glossary; never writes tests or delegates.
 tools: ["read", "search", "edit", "execute"]
 ---
 
@@ -49,7 +49,7 @@ orchestrator (or to the user when invoked directly) before making that change.
 - When you change a contract, update both sides (backend and frontend types, publisher and listener) and the README if it documents it.
 
 ### Frontend
-- Standalone components, signals, `inject()`, feature folders, lazy routes. Generate with `ng generate`.
+- Function components and hooks, feature folders, routes in `App.tsx`. PascalCase component files.
 - API types mirror backend DTO names and fields exactly. All calls use relative `/api/...` URLs.
 
 ### Operational logs and documentation
