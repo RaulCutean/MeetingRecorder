@@ -1,3 +1,6 @@
+import type { ReactNode } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { cn } from '@/lib/utils';
 import type { MeetingStatus, ProposalStatus, TaskStatus } from '../core/models.ts';
 import { countDaysOverdue, plural } from '../core/dates.ts';
 
@@ -13,8 +16,24 @@ const STATUS_TONES: Record<MeetingStatus | ProposalStatus | TaskStatus, BadgeTon
   DONE: 'neutral',
 };
 
+const TONE_CLASSES: Record<BadgeTone, string> = {
+  warning: 'border-warning/25 bg-warning/10 text-warning',
+  success: 'border-success/25 bg-success/10 text-success',
+  danger: 'border-destructive/25 bg-destructive/10 text-destructive',
+  neutral: 'border-border bg-muted text-muted-foreground',
+};
+
+function ToneBadge({ tone, children }: { tone: BadgeTone; children: ReactNode }) {
+  return (
+    <Badge variant="outline" className={cn('gap-1.5', TONE_CLASSES[tone])}>
+      <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+      {children}
+    </Badge>
+  );
+}
+
 export function StatusBadge({ status }: { status: MeetingStatus | ProposalStatus | TaskStatus }) {
-  return <span className={`badge badge-${STATUS_TONES[status]}`}>{status.charAt(0) + status.slice(1).toLowerCase()}</span>;
+  return <ToneBadge tone={STATUS_TONES[status]}>{status.charAt(0) + status.slice(1).toLowerCase()}</ToneBadge>;
 }
 
 /** Shows "n days overdue" for an open task past its due date; nothing otherwise. */
@@ -23,5 +42,5 @@ export function OverdueBadge({ dueDate, isOpen }: { dueDate: string | null; isOp
   if (!isOpen || daysOverdue === 0) {
     return null;
   }
-  return <span className="badge badge-danger">{plural(daysOverdue, 'day')} overdue</span>;
+  return <ToneBadge tone="danger">{plural(daysOverdue, 'day')} overdue</ToneBadge>;
 }

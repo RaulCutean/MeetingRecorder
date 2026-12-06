@@ -1,13 +1,20 @@
+import { CheckSquare } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
+import { Card } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { cn } from '@/lib/utils';
 import { api } from '../../core/api.ts';
 import { useAuth } from '../../core/auth.tsx';
 import { countDaysOverdue, formatDate } from '../../core/dates.ts';
 import { useLoad } from '../../core/hooks.ts';
 import type { TaskResponse } from '../../core/models.ts';
 import { useUsers } from '../../core/use-users.ts';
-import { Person } from '../../shared/avatar.tsx';
+import { EmptyState, ErrorMessage, PageHeader } from '../../shared/page.tsx';
 import { OverdueBadge, StatusBadge } from '../../shared/status-badge.tsx';
+import { Person } from '../../shared/user-avatar.tsx';
 
 type TaskFilter = 'all' | 'overdue' | 'unassigned' | 'mine';
 
@@ -48,62 +55,69 @@ export function TasksPage() {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <h1>Tasks</h1>
-          <p className="page-subtitle">Everything agreed in meetings, open tasks first.</p>
-        </div>
-      </header>
+      <PageHeader title="Tasks" description="Everything agreed in meetings, open tasks first." />
 
-      <div className="segmented" role="group" aria-label="Filter tasks">
-        {(Object.keys(FILTER_LABELS) as TaskFilter[]).map((option) => (
-          <button
-            key={option}
-            type="button"
-            aria-pressed={filter === option}
-            onClick={() => setFilter(option)}
-          >
-            {FILTER_LABELS[option]}
-            <span className="segment-count">{allTasks.filter(matchers[option]).length}</span>
-          </button>
-        ))}
-      </div>
+      <Tabs value={filter} onValueChange={(value) => setFilter(value as TaskFilter)} className="mb-4">
+        <TabsList aria-label="Filter tasks">
+          {(Object.keys(FILTER_LABELS) as TaskFilter[]).map((option) => (
+            <TabsTrigger key={option} value={option} className="px-3">
+              {FILTER_LABELS[option]}
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {allTasks.filter(matchers[option]).length}
+              </span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
 
-      {tasks.error && <p className="error">{tasks.error}</p>}
+      {tasks.error && <ErrorMessage>{tasks.error}</ErrorMessage>}
+      {!tasks.data && !tasks.error && <Skeleton className="h-64 rounded-xl" />}
       {tasks.data &&
         (visibleTasks.length === 0 ? (
-          <p className="empty">No tasks here.</p>
+          <EmptyState icon={<CheckSquare />}>No tasks here.</EmptyState>
         ) : (
-          <table className="table">
-            <thead>
-              <tr>
-                <th>Task</th>
-                <th>Owner</th>
-                <th>Due</th>
-                <th>Meeting</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleTasks.map((task) => (
-                <tr key={task.taskId} className={task.status === 'DONE' ? 'is-done' : ''}>
-                  <td className="task-title">{task.title}</td>
-                  <td>
-                    <Person user={findUser(task.ownerId)} />
-                  </td>
-                  <td className="task-due">
-                    <span className="muted">{task.dueDate ? formatDate(task.dueDate) : '—'}</span>
-                    <OverdueBadge dueDate={task.dueDate} isOpen={task.status === 'OPEN'} />
-                    {task.status === 'DONE' && <StatusBadge status="DONE" />}
-                  </td>
-                  <td>
-                    <Link className="subtle-link" to={`/meetings/${task.meetingId}`}>
-                      {meetingTitles.get(task.meetingId) ?? 'Meeting'}
-                    </Link>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+          <Card className="gap-0 py-0">
+            <Table>
+              <TableHeader className="bg-muted/40">
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="pl-4">Task</TableHead>
+                  <TableHead>Owner</TableHead>
+                  <TableHead>Due</TableHead>
+                  <TableHead className="pr-4">Meeting</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {visibleTasks.map((task) => {
+                  const isDone = task.status === 'DONE';
+                  return (
+                    <TableRow key={task.taskId} className={cn(isDone && 'text-muted-foreground')}>
+                      <TableCell className={cn('py-3 pl-4 font-medium', isDone && 'line-through')}>
+                        {task.title}
+                      </TableCell>
+                      <TableCell>
+                        <Person user={findUser(task.ownerId)} />
+                      </TableCell>
+                      <TableCell>
+                        <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
+                          {task.dueDate ? formatDate(task.dueDate) : '—'}
+                          <OverdueBadge dueDate={task.dueDate} isOpen={!isDone} />
+                          {isDone && <StatusBadge status="DONE" />}
+                        </span>
+                      </TableCell>
+                      <TableCell className="pr-4">
+                        <Link
+                          to={`/meetings/${task.meetingId}`}
+                          className="text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
+                        >
+                          {meetingTitles.get(task.meetingId) ?? 'Meeting'}
+                        </Link>
+                      </TableCell>
+                    </TableRow>
+                  );
+                })}
+              </TableBody>
+            </Table>
+          </Card>
         ))}
     </>
   );

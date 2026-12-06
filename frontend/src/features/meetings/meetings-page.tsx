@@ -1,9 +1,14 @@
+import { AudioLines, ChevronRight, Mic, Plus, Search } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '../../core/api.ts';
 import { formatDate } from '../../core/dates.ts';
 import { useDebouncedValue, useInterval, useLoad } from '../../core/hooks.ts';
-import { ChevronRightIcon, PlusIcon, SearchIcon, WaveIcon } from '../../shared/icons.tsx';
+import { EmptyState, ErrorMessage, PageHeader } from '../../shared/page.tsx';
 import { StatusBadge } from '../../shared/status-badge.tsx';
 
 export function MeetingsPage() {
@@ -16,52 +21,67 @@ export function MeetingsPage() {
 
   return (
     <>
-      <header className="page-header">
-        <div>
-          <h1>Meetings</h1>
-          <p className="page-subtitle">Recordings, transcripts and the tasks pulled from them.</p>
-        </div>
-        <Link className="button" to="/meetings/new">
-          <PlusIcon />
-          New meeting
-        </Link>
-      </header>
+      <PageHeader
+        title="Meetings"
+        description="Recordings, transcripts and the tasks pulled from them."
+        actions={
+          <Button asChild>
+            <Link to="/meetings/new">
+              <Plus />
+              New meeting
+            </Link>
+          </Button>
+        }
+      />
 
-      <label className="search">
-        <SearchIcon />
-        <input
+      <div className="relative mb-4">
+        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
           type="search"
+          className="h-10 bg-card pl-9"
           placeholder="Search titles and transcripts"
           aria-label="Search meetings"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-      </label>
+      </div>
 
-      {meetings.error && <p className="error">{meetings.error}</p>}
+      {meetings.error && <ErrorMessage>{meetings.error}</ErrorMessage>}
+      {!meetings.data && !meetings.error && (
+        <div className="grid gap-2">
+          {[0, 1, 2].map((index) => (
+            <Skeleton key={index} className="h-16 rounded-xl" />
+          ))}
+        </div>
+      )}
       {meetings.data &&
         (meetings.data.length === 0 ? (
-          <p className="empty">
-            {debouncedQuery ? 'No meetings match this search.' : 'No meetings yet.'}
-          </p>
+          <EmptyState icon={<Mic />}>
+            {debouncedQuery ? 'No meetings match this search.' : 'No meetings yet. Record or upload your first one.'}
+          </EmptyState>
         ) : (
-          <ul className="list">
-            {meetings.data.map((meeting) => (
-              <li key={meeting.meetingId}>
-                <Link className="list-row meeting-row" to={`/meetings/${meeting.meetingId}`}>
-                  <span className="row-icon">
-                    <WaveIcon />
-                  </span>
-                  <span className="row-main">
-                    <span className="list-title">{meeting.title}</span>
-                    <span className="row-sub">{formatDate(meeting.createdAt)}</span>
-                  </span>
-                  <StatusBadge status={meeting.status} />
-                  <ChevronRightIcon className="row-chevron" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Card className="gap-0 py-0">
+            <ul className="divide-y">
+              {meetings.data.map((meeting) => (
+                <li key={meeting.meetingId}>
+                  <Link
+                    to={`/meetings/${meeting.meetingId}`}
+                    className="group flex items-center gap-4 px-4 py-3 transition-colors hover:bg-muted/50"
+                  >
+                    <span className="grid size-9 shrink-0 place-items-center rounded-lg border bg-background text-muted-foreground transition-colors group-hover:border-primary/40 group-hover:text-primary">
+                      <AudioLines className="size-4" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="truncate font-medium">{meeting.title}</span>
+                      <span className="text-xs text-muted-foreground">{formatDate(meeting.createdAt)}</span>
+                    </span>
+                    <StatusBadge status={meeting.status} />
+                    <ChevronRight className="size-4 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-foreground" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
         ))}
     </>
   );

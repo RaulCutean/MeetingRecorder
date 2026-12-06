@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { isMockApi } from '../../core/api.ts';
 import { useAuth } from '../../core/auth.tsx';
 import { resetMockData } from '../../core/mock-api.ts';
+import { ErrorMessage, LogoMark } from '../../shared/page.tsx';
 
 export function LoginPage() {
   const { user, login } = useAuth();
@@ -35,52 +40,59 @@ export function LoginPage() {
   }
 
   return (
-    <div className="login">
-      <form className="login-card" onSubmit={handleSubmit}>
-        <span className="logo-mark logo-mark-large" aria-hidden="true" />
-        <h1 className="wordmark">Meeting Recorder</h1>
-        <p className="muted login-subtitle">Sign in to your workspace</p>
-        <label className="field">
-          <span>Username</span>
-          <input
-            type="text"
-            autoComplete="username"
-            value={username}
-            onChange={(event) => setUsername(event.target.value)}
-            required
-          />
-        </label>
-        <label className="field">
-          <span>Password</span>
-          <input
-            type="password"
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-          />
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button className="button" type="submit" disabled={isSubmitting}>
-          {isSubmitting ? 'Signing in…' : 'Sign in'}
-        </button>
+    <div className="grid min-h-svh place-items-center bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,color-mix(in_oklch,var(--primary)_18%,transparent),transparent_70%)] p-6">
+      <Card className="w-full max-w-sm bg-card/80 shadow-2xl shadow-black/40 backdrop-blur">
+        <CardHeader className="items-center text-center">
+          <LogoMark className="mx-auto mb-3 size-12 rounded-xl" />
+          <CardTitle className="text-xl font-semibold">Meeting Recorder</CardTitle>
+          <CardDescription>Sign in to your workspace</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form className="grid gap-4" onSubmit={handleSubmit}>
+            <div className="grid gap-2">
+              <Label htmlFor="username">Username</Label>
+              <Input
+                id="username"
+                autoComplete="username"
+                value={username}
+                onChange={(event) => setUsername(event.target.value)}
+                required
+              />
+            </div>
+            <div className="grid gap-2">
+              <Label htmlFor="password">Password</Label>
+              <Input
+                id="password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </div>
+            {error && <ErrorMessage>{error}</ErrorMessage>}
+            <Button type="submit" size="lg" className="mt-1 w-full" disabled={isSubmitting}>
+              {isSubmitting ? 'Signing in…' : 'Sign in'}
+            </Button>
+          </form>
+        </CardContent>
         {isMockApi && (
-          <p className="hint">
-            Demo data. Any user (ana, alex, sam, ioana, radu) with password “demo”.
-            <br />
-            <button
+          <CardFooter className="flex-col gap-1 border-t py-4 text-center text-xs text-muted-foreground">
+            <p>Demo data. Any user (ana, alex, sam, ioana, radu) with password “demo”.</p>
+            <Button
               type="button"
-              className="link-button"
+              variant="link"
+              size="xs"
               onClick={() => {
                 resetMockData();
                 setIsReset(true);
               }}
             >
               {isReset ? 'Demo data reset' : 'Reset demo data'}
-            </button>
-          </p>
+            </Button>
+          </CardFooter>
         )}
-      </form>
+      </Card>
     </div>
   );
 }
