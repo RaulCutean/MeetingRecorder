@@ -11,7 +11,7 @@
 
     <artifactId>gateway-api</artifactId>
     <name>gateway-api</name>
-    <description>API gateway: single entry point for the Angular client. Routing, CORS, (later) JWT check.</description>
+    <description>API gateway: single entry point for the Angular client. Routing, CORS, Swagger UI for the contracts, (later) JWT check.</description>
 
     <dependencies>
         <dependency>
@@ -22,9 +22,45 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+        </dependency>
     </dependencies>
 
     <build>
+        <!--
+            Redeclares spring-boot-starter-parent's two resource entries (a <resources> block replaces the
+            inherited one) and adds the shared OpenAPI contracts from <repo>/contracts, served by Swagger UI
+            at /contracts/*.openapi.yaml. A resource entry, unlike a plugin execution, is also copied by
+            IntelliJ's own build.
+        -->
+        <resources>
+            <resource>
+                <directory>${basedir}/src/main/resources</directory>
+                <filtering>true</filtering>
+                <includes>
+                    <include>**/application*.yml</include>
+                    <include>**/application*.yaml</include>
+                    <include>**/application*.properties</include>
+                </includes>
+            </resource>
+            <resource>
+                <directory>${basedir}/src/main/resources</directory>
+                <excludes>
+                    <exclude>**/application*.yml</exclude>
+                    <exclude>**/application*.yaml</exclude>
+                    <exclude>**/application*.properties</exclude>
+                </excludes>
+            </resource>
+            <resource>
+                <directory>${basedir}/../../contracts</directory>
+                <targetPath>static/contracts</targetPath>
+                <includes>
+                    <include>*.openapi.yaml</include>
+                </includes>
+            </resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
