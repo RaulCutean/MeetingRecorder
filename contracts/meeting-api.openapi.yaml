@@ -1,0 +1,354 @@
+openapi: 3.1.0
+info:
+  title: meeting-api
+  version: 0.1.0
+  summary: Meetings, audio files and transcripts.
+  contact:
+    name: Meeting Recorder team
+    url: https://github.com/RaulCutean/MeetingRecorder
+  description: |
+    Owns meetings, their audio files and transcripts. Uploading an audio file creates a meeting with status
+    `PROCESSING` and publishes `meeting.audio.uploaded`. When the Python worker publishes
+    `meeting.transcript.ready`, the transcript is saved and the meeting becomes `READY`
+    (see `messages.asyncapi.yaml`).
+
+    **Authentication:** `Authorization: Bearer <accessToken>` from user-api's `POST /api/auth/login`, checked by the gateway.
+
+    **Pagination:** list endpoints take `page`, `size` and `sort` and return Spring Data's `PagedModel` shape:
+    `{ "content": [...], "page": { "size", "number", "totalElements", "totalPages" } }`.
+
+    **Errors:** every error response is an RFC 9457 `ProblemDetail` (`application/problem+json`).
+
+    The Python worker calls `GET /api/meetings/{meetingId}/audio-file` directly on port 8082.
+servers:
+  - url: /
+    description: API gateway (the server that serves this document)
+security:
+  - bearerAuth: []
+tags:
+  - name: Meetings
+    description: Upload, list, search and read meetings, their audio files and transcripts.
+paths:
+  /api/meetings:
+    post:
+      tags: [Meetings]
+      operationId: createMeeting
+      summary: Upload an audio file and create a meeting
+      description: |
+        Stores the audio file, creates the meeting with status `PROCESSING` and publishes `meeting.audio.uploaded`.
+        The transcript is produced asynchronously; poll `GET /api/meetings/{meetingId}` until the status is `READY`.
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CreateMeetingRequest'
+            encoding:
+              audioFile:
+                contentType: audio/*
+      responses:
+        '201':
+          description: Meeting created; the Python worker transcribes its audio file asynchronously.
+          headers:
+            Location:
+              $ref: '#/components/headers/Location'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingResponse'
+        '400':
+          description: The title is missing or too long, or the audio file is missing, empty or not an audio file.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '413':
+          description: The audio file is larger than 100 MB.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+    get:
+      tags: [Meetings]
+      operationId: getMeetings
+      summary: List or search meetings
+      description: Without `query`, lists all meetings. With `query`, returns only meetings whose title or transcript matches it.
+      parameters:
+        - name: query
+          in: query
+          description: Full-text search over meeting titles and transcripts (PostgreSQL full-text search).
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+          example: budget draft
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/Sort'
+      responses:
+        '200':
+          description: A page of meetings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingPageResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /api/meetings/{meetingId}:
+    parameters:
+      - $ref: '#/components/parameters/MeetingId'
+    get:
+      tags: [Meetings]
+      operationId: getMeeting
+      summary: Get a meeting
+      description: Poll this after uploading until `status` is `READY`.
+      responses:
+        '200':
+          description: The meeting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeetingResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/meetings/{meetingId}/audio-file:
+    parameters:
+      - $ref: '#/components/parameters/MeetingId'
+    get:
+      tags: [Meetings]
+      operationId: getAudioFile
+      summary: Download the meeting's audio file
+      description: Returns the original upload with its original content type.
+      responses:
+        '200':
+          description: The audio file.
+          headers:
+            Content-Disposition:
+              description: '`attachment` with the original file name.'
+              schema:
+                type: string
+              example: attachment; filename="weekly-sync.mp3"
+          content:
+            audio/*:
+              schema:
+                type: string
+                format: binary
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/meetings/{meetingId}/transcript:
+    parameters:
+      - $ref: '#/components/parameters/MeetingId'
+    get:
+      tags: [Meetings]
+      operationId: getTranscript
+      summary: Get the meeting's transcript
+      description: Available once the meeting's status is `READY`.
+      responses:
+        '200':
+          description: The transcript.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TranscriptResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          description: The meeting doesn't exist, or it's still `PROCESSING` and has no transcript yet.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from user-api's `POST /api/auth/login`. Checked by the gateway.
+  parameters:
+    MeetingId:
+      name: meetingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Page:
+      name: page
+      in: query
+      description: Zero-based page index.
+      schema:
+        type: integer
+        format: int32
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        format: int32
+        minimum: 1
+        maximum: 100
+        default: 20
+    Sort:
+      name: sort
+      in: query
+      description: |
+        Sort criteria as `property,direction` using response property names, e.g. `createdAt,desc`.
+        Repeat the parameter to sort by several properties. Default: `createdAt,desc`.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+          pattern: '^[a-zA-Z]+(,(asc|desc))?$'
+      example: ['createdAt,desc']
+  headers:
+    Location:
+      description: URL of the created resource.
+      schema:
+        type: string
+        format: uri-reference
+  responses:
+    BadRequest:
+      description: The request is invalid (validation, malformed id or an unknown sort property).
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: The access token is missing, invalid or expired.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: The resource doesn't exist.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+  schemas:
+    CreateMeetingRequest:
+      type: object
+      description: Multipart form. Maximum audio file size is 100 MB.
+      required: [title, audioFile]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Weekly sync
+        audioFile:
+          type: string
+          format: binary
+          description: Any `audio/*` content type (e.g. mp3, wav, m4a, ogg, webm).
+    MeetingStatus:
+      type: string
+      description: '`PROCESSING` until the transcript has been saved, then `READY`.'
+      enum: [PROCESSING, READY]
+    MeetingResponse:
+      type: object
+      required: [meetingId, title, status, createdAt]
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        title:
+          type: string
+          example: Weekly sync
+        status:
+          $ref: '#/components/schemas/MeetingStatus'
+        createdAt:
+          type: string
+          format: date-time
+    MeetingPageResponse:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/MeetingResponse'
+        page:
+          $ref: '#/components/schemas/PageMetadata'
+    TranscriptResponse:
+      type: object
+      required: [meetingId, text, language, createdAt]
+      properties:
+        meetingId:
+          type: string
+          format: uuid
+        text:
+          type: string
+          example: Alex will send the budget draft by Friday.
+        language:
+          type: string
+          description: ISO 639-1 code detected by the Python worker.
+          example: en
+        createdAt:
+          type: string
+          format: date-time
+    PageMetadata:
+      type: object
+      description: Spring Data `PagedModel.PageMetadata`.
+      required: [size, number, totalElements, totalPages]
+      properties:
+        size:
+          type: integer
+          format: int64
+          example: 20
+        number:
+          type: integer
+          format: int64
+          description: Zero-based page index.
+          example: 0
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          format: int64
+          example: 3
+    ProblemDetail:
+      type: object
+      description: RFC 9457 problem details, as produced by Spring's `ProblemDetail`.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+          example: Not Found
+        status:
+          type: integer
+          format: int32
+          example: 404
+        detail:
+          type: string
+          example: Meeting 7c9e6679-7425-40de-944b-e07fc1f90ae7 doesn't exist.
+        instance:
+          type: string
+          format: uri-reference
+          example: /api/meetings/7c9e6679-7425-40de-944b-e07fc1f90ae7
+      additionalProperties: true
